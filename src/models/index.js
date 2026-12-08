@@ -1,11 +1,24 @@
 // src/models/index.js
 import mongoose from 'mongoose';
 
+// ─── Server backups (/backup) ──────────────────────────────────────────────────
+const backupSchema = new mongoose.Schema({
+  guildId:   { type: String, required: true, index: true },
+  backupId:  { type: String, required: true, unique: true },
+  name:      { type: String, default: 'Backup' },
+  createdBy: String,
+  createdAt: { type: Date, default: Date.now },
+  sizeBytes: Number,
+  data:      { type: mongoose.Schema.Types.Mixed },   // { guild, roles[], channels[] }
+});
+export const Backup = mongoose.models.Backup ?? mongoose.model('Backup', backupSchema);
+
 // ─── Guild Settings ────────────────────────────────────────────────────────────
 const guildSchema = new mongoose.Schema({
   guildId:  { type: String, required: true, unique: true },
   prefix:   { type: String, default: '!' },
-  language: { type: String, default: 'EN', enum: ['EN'] },
+  language: { type: String, default: 'EN', enum: ['EN','FR','ES','DE','IT','PT'] },
+  timezone: { type: String, default: 'UTC' },  // IANA timezone e.g. Europe/Paris
 
   // Welcome / Goodbye
   welcome: {
@@ -55,16 +68,41 @@ const guildSchema = new mongoose.Schema({
   logs: {
     enabled:   { type: Boolean, default: false },
     channelId: String,
+    optIn: { type: Boolean, default: false },   // true = migration « rien d'actif par défaut » appliquée
     events: {
-      messageDelete:  { type: Boolean, default: true },
-      messageEdit:    { type: Boolean, default: true },
-      memberJoin:     { type: Boolean, default: true },
-      memberLeave:    { type: Boolean, default: true },
-      memberBan:      { type: Boolean, default: true },
-      roleUpdate:     { type: Boolean, default: false },
-      voiceUpdate:    { type: Boolean, default: false },
-      modActions:     { type: Boolean, default: true },
+      messageDelete     : { type: Boolean, default: false },
+      messageEdit       : { type: Boolean, default: false },
+      messageBulkDelete : { type: Boolean, default: false },
+      memberJoin        : { type: Boolean, default: false },
+      memberLeave       : { type: Boolean, default: false },
+      memberKick        : { type: Boolean, default: false },
+      memberBan         : { type: Boolean, default: false },
+      memberUnban       : { type: Boolean, default: false },
+      memberTimeout     : { type: Boolean, default: false },
+      memberUntimeout   : { type: Boolean, default: false },
+      memberNick        : { type: Boolean, default: false },
+      avatarChange      : { type: Boolean, default: false },
+      roleGiven         : { type: Boolean, default: false },
+      roleRemoved       : { type: Boolean, default: false },
+      roleCreate        : { type: Boolean, default: false },
+      roleDelete        : { type: Boolean, default: false },
+      channelCreate     : { type: Boolean, default: false },
+      channelDelete     : { type: Boolean, default: false },
+      inviteCreate      : { type: Boolean, default: false },
+      inviteDelete      : { type: Boolean, default: false },
+      webhookCreate     : { type: Boolean, default: false },
+      voiceUpdate       : { type: Boolean, default: false },
+      serverChanges     : { type: Boolean, default: false },
     },
+  },
+
+  // Levels
+  levels: {
+    enabled:   { type: Boolean, default: false },
+    channelId: String,           // null = same channel as message
+    multiplier: { type: Number, default: 1 },  // XP multiplier (1 = normal)
+    ignoredChannels: [String],   // channels where XP is not awarded
+    ignoredRoles:    [String],   // roles that don't earn XP
   },
 
   // Reaction Roles
@@ -112,6 +150,12 @@ const guildSchema = new mongoose.Schema({
     uses:      { type: Number, default: 0 },
   }],
 
+  adminRoles: [String],
+  birthdayChannelId: String,
+  verification: { roleId: String, channelId: String, messageId: String },
+  antialt: { enabled: { type: Boolean, default: false }, minDays: { type: Number, default: 7 }, action: { type: String, default: 'kick', enum: ['kick', 'ban'] } },
+  autoresponders: [{ trigger: String, response: String, exact: { type: Boolean, default: false } }],
+  serverSafe: { type: Boolean, default: false }, // owner-toggled: staff may use /youtube
   updatedAt: { type: Date, default: Date.now },
 });
 
@@ -125,14 +169,35 @@ const memberSchema = new mongoose.Schema({
     moderatorId: String,
     timestamp:   { type: Date, default: Date.now },
   }],
+  stickyRoles: [String],
+  xp:          { type: Number, default: 0 },
+  level:       { type: Number, default: 0 },
+  lastXpAt:    { type: Date, default: null },  // cooldown tracker
 });
 memberSchema.index({ userId: 1, guildId: 1 }, { unique: true });
+
+// ─── Per-member profile: economy, reputation, AFK, birthday ───────────────────
+const profileSchema = new mongoose.Schema({
+  userId:  { type: String, required: true },
+  guildId: { type: String, required: true },
+  balance:   { type: Number, default: 0 },          // 🧀 cheese coins (virtual, no real value)
+  lastDaily: Date, lastWeekly: Date, lastWork: Date,
+  dailyStreak: { type: Number, default: 0 },
+  rep:       { type: Number, default: 0 },
+  lastRepAt: Date,
+  afk: { reason: String, since: Date },
+  birthday: { day: Number, month: Number, last: String },
+});
+profileSchema.index({ userId: 1, guildId: 1 }, { unique: true });
+export const Profile = mongoose.models.Profile ?? mongoose.model('Profile', profileSchema);
+export const getProfile = (userId, guildId) => Profile.findOneAndUpdate({ userId, guildId }, { $setOnInsert: { userId, guildId } }, { upsert: true, new: true });
 
 // ─── Temp Actions (bans / mutes) ──────────────────────────────────────────────
 const tempActionSchema = new mongoose.Schema({
   guildId:     String,
   userId:      String,
-  type:        { type: String, enum: ['ban', 'mute'] },
+  type:        { type: String, enum: ['ban', 'mute', 'temprole'] },
+  roleId:      String,
   expiresAt:   Date,
   reason:      String,
   moderatorId: String,
@@ -148,7 +213,8 @@ const reactionRoleSchema = new mongoose.Schema({
   color:         { type: String, default: '#F5C542' },
   mode:          { type: String, default: 'multiple', enum: ['unique', 'multiple', 'toggle', 'temp'] },
   tempDuration:  Number,       // minutes
-  useSelect:     { type: Boolean, default: false },
+  interface:     { type: String, default: 'buttons', enum: ['buttons', 'dropdown', 'reactions'] },
+  useSelect:     { type: Boolean, default: false }, // legacy
   requiredRoles: [String],
   blacklistRoles:[String],
   options: [{
@@ -207,3 +273,95 @@ export async function getMember(userId, guildId) {
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
 }
+// ─── Tickets ───────────────────────────────────────────────────────────────────
+const ticketSchema = new mongoose.Schema({
+  guildId:     String,
+  channelId:   String,
+  userId:      String,
+  number:      Number,
+  subject:     String,
+  status:      { type: String, default: 'open', enum: ['open', 'closed'] },
+  createdAt:   { type: Date, default: Date.now },
+  closedAt:    Date,
+  closedBy:    String,
+});
+
+// Ticket Config (per guild)
+const ticketConfigSchema = new mongoose.Schema({
+  guildId:       { type: String, required: true, unique: true },
+  enabled:       { type: Boolean, default: false },
+  categoryId:    String,          // category where ticket channels are created
+  logChannelId:  String,
+  supportRoles:  [String],        // roles that can see/manage tickets
+  counter:       { type: Number, default: 0 },
+  welcomeMessage: { type: String, default: 'Hello {user}! Please describe your issue and our team will assist you shortly.' },
+});
+
+// ─── Twitch Alerts ────────────────────────────────────────────────────────────
+const twitchAlertSchema = new mongoose.Schema({
+  guildId:      { type: String, required: true },
+  channelId:    { type: String, required: true },
+  twitchLogin:  { type: String, required: true },  // streamer username (lowercase)
+  pingUserId:   String,                             // user to ping on events
+  pingRoleId:   String,                             // OU un rôle à mentionner (id du serveur = @everyone)
+  // Quels messages envoyer (la mise en live est toujours envoyée). Les alertes créées avant /alertes gardent leur comportement d'origine (true).
+  notifyOffline: { type: Boolean, default: true },  // « le live est terminé »
+  notifyChanges: { type: Boolean, default: true },  // changement de titre / catégorie
+  // Last known state (to detect changes)
+  lastOnline:   { type: Boolean, default: false },
+  lastTitle:    { type: String,  default: '' },
+  lastGameName: { type: String,  default: '' },
+  lastStreamId: { type: String,  default: '' },
+  // VOD alerts
+  vodAlerts:    { type: Boolean, default: false },
+  lastVodId:    { type: String,  default: null  },
+  // Enregistrement automatique du live + upload Mega
+  recordEnabled: { type: Boolean, default: false },
+  // Live pour lequel l'utilisateur a demandé « ne pas enregistrer » (/alertes skip-record) : id du live Twitch
+  recordSkipStreamId: { type: String, default: '' },
+});
+twitchAlertSchema.index({ guildId: 1, twitchLogin: 1 }, { unique: true });
+export const TwitchAlert = mongoose.model('TwitchAlert', twitchAlertSchema);
+
+// ─── Alertes YouTube / Kick / TikTok (Twitch garde son modèle ci-dessus : l'enregistreur en dépend) ───
+const alertSchema = new mongoose.Schema({
+  guildId:    { type: String, required: true },
+  platform:   { type: String, required: true, enum: ['youtube', 'kick', 'tiktok'] },
+  account:    { type: String, required: true },   // youtube : id de chaîne (UC…) · kick / tiktok : pseudo en minuscules
+  name:       { type: String, default: '' },      // nom affiché
+  url:        { type: String, default: '' },
+  channelId:  { type: String, required: true },
+  pingUserId: String,
+  pingRoleId: String,
+  notify: {
+    live:    { type: Boolean, default: true },    // youtube : lives (kick : toujours)
+    offline: { type: Boolean, default: false },   // kick : « live terminé »
+    changes: { type: Boolean, default: false },   // kick : titre / catégorie
+    videos:  { type: Boolean, default: true },    // youtube : vidéos
+    shorts:  { type: Boolean, default: true },    // youtube : shorts
+  },
+  state: {
+    live:     { type: Boolean, default: false },
+    title:    { type: String,  default: '' },
+    category: { type: String,  default: '' },
+    streamId: { type: String,  default: '' },
+    seen:     { type: [String], default: [] },    // ids déjà annoncés (vidéos / posts)
+  },
+  createdAt: { type: Date, default: Date.now },
+});
+alertSchema.index({ guildId: 1, platform: 1, account: 1 }, { unique: true });
+export const Alert = mongoose.model('Alert', alertSchema);
+
+export const Ticket       = mongoose.model('Ticket',       ticketSchema);
+export const TicketConfig = mongoose.model('TicketConfig', ticketConfigSchema);
+
+export async function getTicketConfig(guildId) {
+  return TicketConfig.findOneAndUpdate(
+    { guildId },
+    { $setOnInsert: { guildId } },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+}
+
+// ─── Reminders ────────────────────────────────────────────────────────────────
+export { Reminder, ReminderEmbedTemplate } from './reminder.js';

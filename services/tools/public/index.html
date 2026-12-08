@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Cheezivo Tools</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css"></head>
+<body>
+<div id="login" class="center hidden"><form id="loginForm" class="card narrow" autocomplete="on"><h1>🧀 Cheezivo Tools</h1>
+  <label><span data-t="Identifiant"></span><input id="lu" name="username" autocomplete="username" required></label>
+  <label><span data-t="Mot de passe"></span><input id="lp" name="password" type="password" autocomplete="current-password" required></label>
+  <p id="lerr" class="err" role="alert"></p><button class="btn primary" type="submit" data-t="Se connecter"></button></form></div>
+<div id="app" class="hidden">
+  <header><div class="brand">🧀 <b>Cheezivo Tools</b></div><nav id="nav"></nav><div class="right"><span id="diskInfo" class="muted small"></span></div></header>
+  <main><div id="view"></div></main>
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="card sheet"><button id="mClose" class="x" aria-label="Close">✕</button><div id="mBody"></div></div></div>
+  <div id="toast" class="toast hidden" role="status"></div>
+</div>
+<script src="/i18n.js"></script><script src="/app.js" defer></script><script src="/videos.js" defer></script><script src="/rtc.js" defer></script></body></html>

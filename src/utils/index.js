@@ -1,10 +1,12 @@
 // src/utils/index.js
 import ms from 'ms';
 import { EmbedBuilder } from 'discord.js';
+import { isOwner } from './permissions.js';
+import { tr } from './lang.js';
 
 // ─── Colors ────────────────────────────────────────────────────────────────────
 export const Colors = {
-  brand:   '#F5C542',   // CheeseBot yellow
+  brand:   '#F5C542',   // Cheezivo yellow
   success: '#57F287',
   error:   '#ED4245',
   warn:    '#FEE75C',
@@ -66,15 +68,15 @@ export function humanDuration(ms_val) {
  * Returns an error string if the action is not allowed, null if it's fine.
  */
 export function modCheckError(interaction, target) {
-  if (!target?.id) return 'Member not found.';
-  if (target.id === interaction.user.id) return 'You cannot moderate yourself.';
-  if (target.id === interaction.guild.ownerId) return 'You cannot moderate the server owner.';
+  if (!target?.id) return tr('Member not found.');
+  if (target.id === interaction.user.id) return tr('You cannot moderate yourself.');
+  if (target.id === interaction.guild.ownerId) return tr('You cannot moderate the server owner.');
   const me = interaction.guild.members.me;
   if (target.roles?.highest.position >= me.roles.highest.position)
-    return 'I cannot moderate this member — their role is higher than or equal to mine.';
-  if (interaction.user.id !== interaction.guild.ownerId &&
+    return tr('I cannot moderate this member — their role is higher than or equal to mine.');
+  if (interaction.user.id !== interaction.guild.ownerId && !isOwner(interaction.user.id) &&
       interaction.member.roles.highest.position <= target.roles?.highest.position)
-    return 'You cannot moderate a member with an equal or higher role than yours.';
+    return tr('You cannot moderate a member with an equal or higher role than yours.');
   return null;
 }
 

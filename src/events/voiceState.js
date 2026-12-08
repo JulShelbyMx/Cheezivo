@@ -1,11 +1,15 @@
 // src/events/voiceState.js
+import { logEventOn } from '../utils/logEvents.js';
 import { ChannelType, PermissionFlagsBits } from 'discord.js';
 import { getGuild, TempChannel } from '../models/index.js';
+import { tr } from '../utils/lang.js';
+import { onVoiceState as musicVoiceState } from '../handlers/music.js';
 
 export default {
   name: 'voiceStateUpdate',
   async execute(oldState, newState) {
     const guild = newState.guild ?? oldState.guild;
+    try { musicVoiceState(oldState, newState); } catch (e) { console.error('[Listen] voice state', e.message); }
     const cfg = await getGuild(guild.id);
 
     // ─── User joined a trigger channel → create temp channel ────────────────
@@ -13,7 +17,8 @@ export default {
       const trigger = cfg.autoChannels.find(ac => ac.triggerId === newState.channelId);
       if (trigger) {
         const member = newState.member;
-        const name = trigger.nameTemplate
+        const { localizeDefault } = await import('../utils/defaults.js'); const { langOfGuild } = await import('../utils/lang.js');
+        const name = localizeDefault(trigger.nameTemplate, 'tempVoice', await langOfGuild(guild.id))
           .replace('{user}', member.displayName)
           .replace('{username}', member.user.username);
         try {
@@ -41,7 +46,7 @@ export default {
       if (temp) {
         const ch = guild.channels.cache.get(oldState.channelId);
         if (ch && ch.members.size === 0) {
-          await ch.delete('[CheeseBot] Temp channel empty').catch(() => {});
+          await ch.delete('[Cheezivo] Temp channel empty').catch(() => {});
           await temp.deleteOne();
         }
       }
@@ -50,7 +55,7 @@ export default {
     // ─── Voice logs ───────────────────────────────────────────────────────────
     const member = newState.member ?? oldState.member;
     if (!member || member.user.bot) return;
-    if (!cfg.logs?.enabled || !cfg.logs.events?.voiceUpdate || !cfg.logs.channelId) return;
+    if (!logEventOn(cfg, 'voiceUpdate')) return;
 
     const { makeEmbed, Colors } = await import('../utils/index.js');
     const logCh = guild.channels.cache.get(cfg.logs.channelId);
@@ -62,7 +67,7 @@ export default {
     else if (oldState.channelId && !newState.channelId)
       desc = `🔇 **${member.user.tag}** left <#${oldState.channelId}>`;
     else if (oldState.channelId !== newState.channelId)
-      desc = `🔀 **${member.user.tag}** moved from <#${oldState.channelId}> → <#${newState.channelId}>`;
+      desc = tr('🔀 **{0}** moved from <#{1}> → <#{2}>', member.user.tag, oldState.channelId, newState.channelId);
 
     if (desc) await logCh.send({ embeds: [makeEmbed({ color: Colors.info, description: desc })] }).catch(() => {});
   },

@@ -2,12 +2,12 @@
 import { SlashCommandBuilder, PermissionFlagsBits, ChannelType } from 'discord.js';
 import { ok, err, makeEmbed, Colors } from '../../utils/index.js';
 import { getGuild } from '../../models/index.js';
+import { tr } from '../../utils/lang.js';
 
 export default {
   data: new SlashCommandBuilder()
     .setName('antiraid')
     .setDescription('Configure anti-raid protection')
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
 
     .addSubcommand(s => s
       .setName('setup')
@@ -51,8 +51,8 @@ export default {
       cfg.markModified('antiraid');
       await cfg.save();
       return interaction.editReply({ embeds: [ok(
-        `Anti-raid **enabled**!\n` +
-        `Threshold: **${cfg.antiraid.threshold}** joins in **${cfg.antiraid.interval / 1000}s** → **${cfg.antiraid.action}**`
+        tr('Anti-raid **enabled**!\n') +
+        tr('Threshold: **{0}** joins in **{1}s** → **{2}**', cfg.antiraid.threshold, cfg.antiraid.interval / 1000, cfg.antiraid.action)
       )] });
     }
 
@@ -60,7 +60,7 @@ export default {
       cfg.antiraid = { ...(cfg.antiraid ?? {}), enabled: false };
       cfg.markModified('antiraid');
       await cfg.save();
-      return interaction.editReply({ embeds: [ok('Anti-raid **disabled**.')] });
+      return interaction.editReply({ embeds: [ok(tr('Anti-raid **disabled**.'))] });
     }
 
     if (sub === 'lockdown') {
@@ -73,21 +73,21 @@ export default {
       }
       return interaction.editReply({ embeds: [ok(
         lock
-          ? `🔒 **Locked** ${count} channels. Use \`/antiraid lockdown lock:False\` to unlock.`
-          : `🔓 **Unlocked** ${count} channels.`
+          ? tr('🔒 **Locked** {0} channels. Use `/antiraid lockdown lock:False` to unlock.', count)
+          : tr('🔓 **Unlocked** {0} channels.', count)
       )] });
     }
 
     if (sub === 'status') {
       const ar = cfg.antiraid ?? {};
       return interaction.editReply({ embeds: [makeEmbed({
-        color: Colors.brand, title: '🛡️ Anti-Raid Status',
+        color: Colors.brand, title: tr('🛡️ Anti-Raid Status'),
         fields: [
-          { name: 'Enabled',      value: ar.enabled ? '✅ Yes' : '❌ No', inline: true },
-          { name: 'Action',       value: ar.action ?? 'kick',             inline: true },
-          { name: 'Log Channel',  value: ar.logChannelId ? `<#${ar.logChannelId}>` : 'Not set', inline: true },
-          { name: 'Threshold',    value: `${ar.threshold ?? 10} joins`,   inline: true },
-          { name: 'Interval',     value: `${(ar.interval ?? 10000) / 1000}s`, inline: true },
+          { name: tr('Enabled'),      value: ar.enabled ? '✅ Yes' : '❌ No', inline: true },
+          { name: tr('Action'),       value: ar.action ?? 'kick',             inline: true },
+          { name: tr('Log Channel'),  value: ar.logChannelId ? `<#${ar.logChannelId}>` : tr('Not set'), inline: true },
+          { name: tr('Threshold'),    value: `${ar.threshold ?? 10} joins`,   inline: true },
+          { name: tr('Interval'),     value: `${(ar.interval ?? 10000) / 1000}s`, inline: true },
         ],
       })] });
     }

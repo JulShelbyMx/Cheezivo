@@ -1,6 +1,7 @@
 // src/handlers/scheduler.js
-import { TempAction, Giveaway } from '../models/index.js';
+import { TempAction, Giveaway, getGuild } from '../models/index.js';
 import { brand, makeEmbed, Colors } from '../utils/index.js';
+import { tr, enterGuildLang } from '../utils/lang.js';
 
 // ─── Temp Bans / Mutes ─────────────────────────────────────────────────────────
 export async function checkTempActions(client) {
@@ -42,6 +43,7 @@ export async function checkGiveaways(client) {
 export async function finalizeGiveaway(client, gw) {
   try {
     gw.ended = true;
+    await enterGuildLang(gw.guildId);
     const channel = client.channels.cache.get(gw.channelId);
     const message = channel ? await channel.messages.fetch(gw.messageId).catch(() => null) : null;
 
@@ -79,16 +81,16 @@ export async function finalizeGiveaway(client, gw) {
 
     const winText = winners.length > 0
       ? winners.map(w => `<@${w}>`).join(', ')
-      : 'Nobody participated — no winner.';
+      : tr('Nobody participated — no winner.');
 
     const resultEmbed = makeEmbed({
       color: Colors.brand,
-      title: '🎊 Giveaway Ended!',
+      title: tr('🎊 Giveaway Ended!'),
       fields: [
-        { name: '🎁 Prize', value: gw.prize, inline: true },
-        { name: `🏆 Winner(s) (${winners.length})`, value: winText, inline: true },
-        { name: '👤 Hosted by', value: `<@${gw.hostedBy}>`, inline: true },
-        { name: '👥 Participants', value: `${gw.participants.length}`, inline: true },
+        { name: tr('🎁 Prize'), value: gw.prize, inline: true },
+        { name: tr('🏆 Winner(s) ({0})', winners.length), value: winText, inline: true },
+        { name: tr('👤 Hosted by'), value: `<@${gw.hostedBy}>`, inline: true },
+        { name: tr('👥 Participants'), value: `${gw.participants.length}`, inline: true },
       ],
     });
 
@@ -99,11 +101,111 @@ export async function finalizeGiveaway(client, gw) {
         content: winners.map(w => `<@${w}>`).join(' '),
         embeds: [makeEmbed({
           color: Colors.brand,
-          description: `🎊 Congratulations ${winners.map(w => `<@${w}>`).join(', ')}!\nYou won **${gw.prize}**!`,
+          description: tr('🎊 Congratulations {0}!\nYou won **{1}**!', winners.map(w => `<@${w}>`).join(', '), gw.prize),
         })],
       }).catch(() => {});
     }
   } catch (e) {
     console.error('[Scheduler] finalizeGiveaway:', e.message);
+  }
+}
+
+// ─── Reminders ────────────────────────────────────────────────────────────────
+export async function checkReminders(client) {
+  try {
+    const { Reminder, ReminderEmbedTemplate } = await import('../models/index.js');
+    const { buildReminderEmbed } = await import('../commands/utilities/reminder.js');
+
+    const now = new Date();
+    const due = await Reminder.find({ active: true, fireAt: { $lte: now } });
+
+    for (const reminder of due) {
+      try {
+        await enterGuildLang(reminder.guildId);
+        // Fetch custom template if needed
+        let template = null;
+        if (reminder.embedType === 'custom' && reminder.embedTemplateId) {
+          template = await ReminderEmbedTemplate.findById(reminder.embedTemplateId).catch(() => null);
+        }
+
+        // Attach lang from guild config so embed is translated
+        if (reminder.guildId) {
+          try {
+            const gc = await getGuild(reminder.guildId);
+            reminder._lang = gc?.language ?? 'EN';
+          } catch {}
+        }
+        const embed = buildReminderEmbed(reminder, template);
+
+        // Send in channel or DM
+        let sent = false;
+        if (reminder.channelId) {
+          for (const guild of client.guilds.cache.values()) {
+            const ch = guild.channels.cache.get(reminder.channelId);
+            if (ch) {
+              await ch.send({ content: `<@${reminder.userId}>`, embeds: [embed] }).catch(() => {});
+              sent = true;
+              break;
+            }
+          }
+        }
+        if (!sent) {
+          const user = await client.users.fetch(reminder.userId).catch(() => null);
+          if (user) await user.send({ embeds: [embed] }).catch(() => {});
+        }
+
+        // Handle repeat or deactivate
+        if (reminder.repeat && reminder.repeatType) {
+          const next = new Date(reminder.fireAt);
+
+          if (reminder.repeatType === 'daily') {
+            next.setDate(next.getDate() + 1);
+          } else if (reminder.repeatType === 'weekly') {
+            next.setDate(next.getDate() + 7);
+          }
+
+          // Check if past end date
+          if (reminder.repeatEndAt && next > reminder.repeatEndAt) {
+            reminder.active = false;
+          } else {
+            reminder.fireAt = next;
+          }
+        } else {
+          reminder.active = false;
+        }
+
+        await reminder.save();
+      } catch (e) {
+        console.error('[Scheduler] Reminder error:', e.message);
+      }
+    }
+  } catch (e) {
+    console.error('[Scheduler] checkReminders:', e.message);
+  }
+}
+
+// ─── Birthdays: announced once a day, from 08:00 in the server's timezone ──────
+export async function checkBirthdays(client) {
+  const { Guild, Profile } = await import('../models/index.js');
+  const guilds = await Guild.find({ birthdayChannelId: { $ne: null } }).lean();
+  for (const g of guilds) {
+    const guild = client.guilds.cache.get(g.guildId);
+    const channel = guild?.channels.cache.get(g.birthdayChannelId);
+    if (!channel) continue;
+    let parts;
+    try {
+      parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: g.timezone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
+        .formatToParts(new Date()).map(p => [p.type, p.value]));
+    } catch { continue; }
+    if (Number(parts.hour) < 8) continue;
+    const today = `${parts.year}-${parts.month}-${parts.day}`;
+    const due = await Profile.find({ guildId: g.guildId, 'birthday.day': Number(parts.day), 'birthday.month': Number(parts.month), 'birthday.last': { $ne: today } });
+    if (!due.length) continue;
+    await enterGuildLang(g.guildId);
+    for (const p of due) {
+      p.birthday.last = today; await p.save();
+      if (!guild.members.cache.has(p.userId) && !(await guild.members.fetch(p.userId).catch(() => null))) continue;
+      await channel.send({ content: tr('🎂 Happy birthday <@{0}>! 🧀🎉', p.userId), allowedMentions: { users: [p.userId] } }).catch(() => {});
+    }
   }
 }

@@ -2,12 +2,12 @@
 import { SlashCommandBuilder, PermissionFlagsBits, ChannelType } from 'discord.js';
 import { ok, err, brand, makeEmbed, Colors } from '../../utils/index.js';
 import { getGuild } from '../../models/index.js';
+import { tr } from '../../utils/lang.js';
 
 export default {
   data: new SlashCommandBuilder()
     .setName('automod')
     .setDescription('Configure automatic moderation')
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
 
     .addSubcommand(s => s
       .setName('setup')
@@ -91,7 +91,7 @@ export default {
 
       cfg.markModified('automod');
       await cfg.save();
-      return interaction.editReply({ embeds: [ok('AutoMod **enabled** and configured! ✅\nUse `/automod rules` to turn on specific rules.')] });
+      return interaction.editReply({ embeds: [ok(tr('AutoMod **enabled** and configured! ✅\nUse `/automod rules` to turn on specific rules.'))] });
     }
 
     // ── rules ──────────────────────────────────────────────────────────────────
@@ -116,7 +116,7 @@ export default {
 
       cfg.markModified('automod');
       await cfg.save();
-      return interaction.editReply({ embeds: [ok('AutoMod rules updated!')] });
+      return interaction.editReply({ embeds: [ok(tr('AutoMod rules updated!'))] });
     }
 
     // ── badwords ───────────────────────────────────────────────────────────────
@@ -129,12 +129,12 @@ export default {
       if (action === 'list') {
         const words = cfg.automod.badWords.words ?? [];
         return interaction.editReply({ embeds: [makeEmbed({
-          color: Colors.warn, title: '🚫 Forbidden Words',
-          description: words.length > 0 ? `\`${words.join('` `')}\`` : '*No words added yet.*',
+          color: Colors.warn, title: tr('🚫 Forbidden Words'),
+          description: words.length > 0 ? `\`${words.join('` `')}\`` : tr('*No words added yet.*'),
         })] });
       }
 
-      if (!raw) return interaction.editReply({ embeds: [err('Please provide words separated by commas.')] });
+      if (!raw) return interaction.editReply({ embeds: [err(tr('Please provide words separated by commas.'))] });
       const words = raw.split(',').map(w => w.trim().toLowerCase()).filter(Boolean);
 
       if (action === 'add') {
@@ -147,7 +147,7 @@ export default {
 
       cfg.markModified('automod');
       await cfg.save();
-      return interaction.editReply({ embeds: [ok(`Word list updated. Total: **${cfg.automod.badWords.words.length}** words.`)] });
+      return interaction.editReply({ embeds: [ok(tr('Word list updated. Total: **{0}** words.', cfg.automod.badWords.words.length))] });
     }
 
     // ── whitelist ──────────────────────────────────────────────────────────────
@@ -161,12 +161,12 @@ export default {
       if (action === 'list') {
         const list = cfg.automod.antiLinks.whitelist ?? [];
         return interaction.editReply({ embeds: [makeEmbed({
-          color: Colors.info, title: '🔗 Link Whitelist',
-          description: list.length > 0 ? list.map(d => `\`${d}\``).join('\n') : '*Empty*',
+          color: Colors.info, title: tr('🔗 Link Whitelist'),
+          description: list.length > 0 ? list.map(d => `\`${d}\``).join('\n') : tr('*Empty*'),
         })] });
       }
 
-      if (!domain) return interaction.editReply({ embeds: [err('Please provide a domain.')] });
+      if (!domain) return interaction.editReply({ embeds: [err(tr('Please provide a domain.'))] });
       const clean = domain.replace(/^https?:\/\//,'').split('/')[0].toLowerCase();
 
       if (action === 'add') {
@@ -177,7 +177,7 @@ export default {
 
       cfg.markModified('automod');
       await cfg.save();
-      return interaction.editReply({ embeds: [ok(`Whitelist updated. \`${clean}\` ${action === 'add' ? 'added' : 'removed'}.`)] });
+      return interaction.editReply({ embeds: [ok(tr('Whitelist updated. `{0}` {1}.', clean, tr(action === 'add' ? 'added' : 'removed')))] });
     }
 
     // ── immune ─────────────────────────────────────────────────────────────────
@@ -188,22 +188,22 @@ export default {
       const ch     = interaction.options.getChannel('channel');
 
       if (type === 'role') {
-        if (!role) return interaction.editReply({ embeds: [err('Please provide a role.')] });
+        if (!role) return interaction.editReply({ embeds: [err(tr('Please provide a role.'))] });
         if (!cfg.automod.immuneRoles) cfg.automod.immuneRoles = [];
         if (action === 'add') { if (!cfg.automod.immuneRoles.includes(role.id)) cfg.automod.immuneRoles.push(role.id); }
         else cfg.automod.immuneRoles = cfg.automod.immuneRoles.filter(r => r !== role.id);
         cfg.markModified('automod');
         await cfg.save();
-        return interaction.editReply({ embeds: [ok(`Role **${role.name}** ${action === 'add' ? 'added to' : 'removed from'} immune list.`)] });
+        return interaction.editReply({ embeds: [ok(tr('Role **{0}** {1} immune list.', role.name, tr(action === 'add' ? 'added to' : 'removed from')))] });
       }
       if (type === 'channel') {
-        if (!ch) return interaction.editReply({ embeds: [err('Please provide a channel.')] });
+        if (!ch) return interaction.editReply({ embeds: [err(tr('Please provide a channel.'))] });
         if (!cfg.automod.immuneChannels) cfg.automod.immuneChannels = [];
         if (action === 'add') { if (!cfg.automod.immuneChannels.includes(ch.id)) cfg.automod.immuneChannels.push(ch.id); }
         else cfg.automod.immuneChannels = cfg.automod.immuneChannels.filter(c => c !== ch.id);
         cfg.markModified('automod');
         await cfg.save();
-        return interaction.editReply({ embeds: [ok(`Channel <#${ch.id}> ${action === 'add' ? 'added to' : 'removed from'} immune list.`)] });
+        return interaction.editReply({ embeds: [ok(tr('Channel <#{0}> {1} immune list.', ch.id, tr(action === 'add' ? 'added to' : 'removed from')))] });
       }
     }
 
@@ -212,7 +212,7 @@ export default {
       cfg.automod.enabled = false;
       cfg.markModified('automod');
       await cfg.save();
-      return interaction.editReply({ embeds: [ok('AutoMod **disabled**.')] });
+      return interaction.editReply({ embeds: [ok(tr('AutoMod **disabled**.'))] });
     }
 
     // ── status ─────────────────────────────────────────────────────────────────
@@ -220,18 +220,18 @@ export default {
       const am = cfg.automod ?? {};
       const bool = v => v ? '✅ On' : '❌ Off';
       return interaction.editReply({ embeds: [makeEmbed({
-        color: Colors.brand, title: '🤖 AutoMod Status',
+        color: Colors.brand, title: tr('🤖 AutoMod Status'),
         fields: [
-          { name: 'Global',       value: bool(am.enabled),                              inline: true },
-          { name: 'Punishment',   value: am.punishment ?? 'warn',                       inline: true },
-          { name: 'Log Channel',  value: am.logChannelId ? `<#${am.logChannelId}>` : 'Not set', inline: true },
-          { name: 'Anti-Spam',    value: bool(am.antiSpam?.enabled),                    inline: true },
-          { name: 'Anti-Links',   value: bool(am.antiLinks?.enabled),                   inline: true },
-          { name: 'Anti-Invites', value: bool(am.antiInvites?.enabled),                 inline: true },
-          { name: 'Anti-Caps',    value: bool(am.antiCaps?.enabled),                    inline: true },
-          { name: 'Bad Words',    value: `${bool(am.badWords?.enabled)} (${am.badWords?.words?.length ?? 0} words)`, inline: true },
-          { name: 'Immune Roles', value: am.immuneRoles?.length ? am.immuneRoles.map(r => `<@&${r}>`).join(' ') : 'None' },
-          { name: 'Immune Channels', value: am.immuneChannels?.length ? am.immuneChannels.map(c => `<#${c}>`).join(' ') : 'None' },
+          { name: tr('Global'),       value: bool(am.enabled),                              inline: true },
+          { name: tr('Punishment'),   value: am.punishment ?? 'warn',                       inline: true },
+          { name: tr('Log Channel'),  value: am.logChannelId ? `<#${am.logChannelId}>` : tr('Not set'), inline: true },
+          { name: tr('Anti-Spam'),    value: bool(am.antiSpam?.enabled),                    inline: true },
+          { name: tr('Anti-Links'),   value: bool(am.antiLinks?.enabled),                   inline: true },
+          { name: tr('Anti-Invites'), value: bool(am.antiInvites?.enabled),                 inline: true },
+          { name: tr('Anti-Caps'),    value: bool(am.antiCaps?.enabled),                    inline: true },
+          { name: tr('Bad Words'),    value: `${bool(am.badWords?.enabled)} (${am.badWords?.words?.length ?? 0} words)`, inline: true },
+          { name: tr('Immune Roles'), value: am.immuneRoles?.length ? am.immuneRoles.map(r => `<@&${r}>`).join(' ') : tr('None') },
+          { name: tr('Immune Channels'), value: am.immuneChannels?.length ? am.immuneChannels.map(c => `<#${c}>`).join(' ') : tr('None') },
         ],
       })] });
     }
