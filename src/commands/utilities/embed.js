@@ -2,19 +2,19 @@
 import { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder, ChannelType } from 'discord.js';
 import { ok, err, makeEmbed, Colors } from '../../utils/index.js';
 import { getGuild } from '../../models/index.js';
+import { tr } from '../../utils/lang.js';
 
 export default {
   data: new SlashCommandBuilder()
     .setName('embed')
     .setDescription('Create and send rich embeds')
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
 
     .addSubcommand(s => s
       .setName('create')
       .setDescription('Build and send a custom embed')
       .addStringOption(o => o.setName('description').setDescription('Main text of the embed').setRequired(true))
       .addStringOption(o => o.setName('title').setDescription('Title'))
-      .addStringOption(o => o.setName('color').setDescription('Hex colour (e.g. #FF0000) — default: CheeseBot yellow'))
+      .addStringOption(o => o.setName('color').setDescription('Hex colour (e.g. #FF0000) — default: Cheezivo yellow'))
       .addStringOption(o => o.setName('image').setDescription('URL for a large image at the bottom'))
       .addStringOption(o => o.setName('thumbnail').setDescription('URL for a small image in the corner'))
       .addStringOption(o => o.setName('footer').setDescription('Footer text'))
@@ -32,7 +32,7 @@ export default {
 
     .addSubcommand(s => s
       .setName('edit')
-      .setDescription('Edit an existing embed posted by CheeseBot')
+      .setDescription('Edit an existing embed posted by Cheezivo')
       .addStringOption(o => o.setName('message_id').setDescription('ID of the message to edit').setRequired(true))
       .addStringOption(o => o.setName('description').setDescription('New description'))
       .addStringOption(o => o.setName('title').setDescription('New title'))
@@ -95,7 +95,7 @@ export default {
       }
 
       await channel.send({ embeds: [e] });
-      return interaction.editReply({ embeds: [ok(`Embed sent to <#${channel.id}>!`)] });
+      return interaction.editReply({ embeds: [ok(tr('Embed sent to <#{0}>!', channel.id))] });
     }
 
     // ── JSON ──────────────────────────────────────────────────────────────────
@@ -106,9 +106,9 @@ export default {
         const data = JSON.parse(raw);
         const e = new EmbedBuilder(data);
         await channel.send({ embeds: [e] });
-        return interaction.editReply({ embeds: [ok('Embed sent!')] });
+        return interaction.editReply({ embeds: [ok(tr('Embed sent!'))] });
       } catch (ex) {
-        return interaction.editReply({ embeds: [err(`Invalid JSON: \`${ex.message}\`\n\nMake sure you paste valid embed JSON. You can build one at https://discohook.org`)] });
+        return interaction.editReply({ embeds: [err(tr('Invalid JSON: `{0}`\n\nMake sure you paste valid embed JSON. You can build one at https://discohook.org', ex.message))] });
       }
     }
 
@@ -117,9 +117,9 @@ export default {
       const msgId  = interaction.options.getString('message_id');
       const msg    = await interaction.channel.messages.fetch(msgId).catch(() => null);
 
-      if (!msg) return interaction.editReply({ embeds: [err('Message not found in this channel.')] });
-      if (msg.author.id !== interaction.client.user.id) return interaction.editReply({ embeds: [err("I can only edit my own messages.")] });
-      if (!msg.embeds.length) return interaction.editReply({ embeds: [err("That message doesn't contain an embed.")] });
+      if (!msg) return interaction.editReply({ embeds: [err(tr('Message not found in this channel.'))] });
+      if (msg.author.id !== interaction.client.user.id) return interaction.editReply({ embeds: [err(tr('I can only edit my own messages.'))] });
+      if (!msg.embeds.length) return interaction.editReply({ embeds: [err(tr('That message doesn\'t contain an embed.'))] });
 
       const e = EmbedBuilder.from(msg.embeds[0]);
 
@@ -136,7 +136,7 @@ export default {
       if (footer) e.setFooter({ text: footer });
 
       await msg.edit({ embeds: [e] });
-      return interaction.editReply({ embeds: [ok('Embed updated!')] });
+      return interaction.editReply({ embeds: [ok(tr('Embed updated!'))] });
     }
 
     // ── TEMPLATE ──────────────────────────────────────────────────────────────
@@ -151,19 +151,19 @@ export default {
       if (action === 'list') {
         const templates = cfg.embedTemplates ?? [];
         return interaction.editReply({ embeds: [makeEmbed({
-          color: Colors.brand, title: '📋 Embed Templates',
+          color: Colors.brand, title: tr('📋 Embed Templates'),
           description: templates.length > 0
-            ? templates.map(t => `• **${t.name}** — saved by <@${t.createdBy}>`).join('\n')
-            : 'No templates saved yet. Use `/embed template save` to save one.',
+            ? templates.map(t => tr('• **{0}** — saved by <@{1}>', t.name, t.createdBy)).join('\n')
+            : tr('No templates saved yet. Use `/embed template save` to save one.'),
         })] });
       }
 
       if (action === 'save') {
-        if (!name) return interaction.editReply({ embeds: [err('Please provide a template name.')] });
-        if (!msgId) return interaction.editReply({ embeds: [err('Please provide the message ID to save as template.')] });
+        if (!name) return interaction.editReply({ embeds: [err(tr('Please provide a template name.'))] });
+        if (!msgId) return interaction.editReply({ embeds: [err(tr('Please provide the message ID to save as template.'))] });
 
         const msg = await interaction.channel.messages.fetch(msgId).catch(() => null);
-        if (!msg?.embeds?.length) return interaction.editReply({ embeds: [err('Message with embed not found.')] });
+        if (!msg?.embeds?.length) return interaction.editReply({ embeds: [err(tr('Message with embed not found.'))] });
 
         const idx = cfg.embedTemplates.findIndex(t => t.name.toLowerCase() === name.toLowerCase());
         const tpl = { name, data: msg.embeds[0].toJSON(), createdBy: interaction.user.id };
@@ -172,27 +172,27 @@ export default {
 
         cfg.markModified('embedTemplates');
         await cfg.save();
-        return interaction.editReply({ embeds: [ok(`Template **${name}** saved!`)] });
+        return interaction.editReply({ embeds: [ok(tr('Template **{0}** saved!', name))] });
       }
 
       if (action === 'load') {
-        if (!name) return interaction.editReply({ embeds: [err('Please provide the template name.')] });
+        if (!name) return interaction.editReply({ embeds: [err(tr('Please provide the template name.'))] });
         const tpl = cfg.embedTemplates.find(t => t.name.toLowerCase() === name.toLowerCase());
-        if (!tpl) return interaction.editReply({ embeds: [err(`Template **${name}** not found.`)] });
+        if (!tpl) return interaction.editReply({ embeds: [err(tr('Template **{0}** not found.', name))] });
 
         const e = new EmbedBuilder(tpl.data);
         await channel.send({ embeds: [e] });
-        return interaction.editReply({ embeds: [ok(`Template **${name}** sent to <#${channel.id}>!`)] });
+        return interaction.editReply({ embeds: [ok(tr('Template **{0}** sent to <#{1}>!', name, channel.id))] });
       }
 
       if (action === 'delete') {
-        if (!name) return interaction.editReply({ embeds: [err('Please provide the template name.')] });
+        if (!name) return interaction.editReply({ embeds: [err(tr('Please provide the template name.'))] });
         const before = cfg.embedTemplates.length;
         cfg.embedTemplates = cfg.embedTemplates.filter(t => t.name.toLowerCase() !== name.toLowerCase());
-        if (cfg.embedTemplates.length === before) return interaction.editReply({ embeds: [err(`Template **${name}** not found.`)] });
+        if (cfg.embedTemplates.length === before) return interaction.editReply({ embeds: [err(tr('Template **{0}** not found.', name))] });
         cfg.markModified('embedTemplates');
         await cfg.save();
-        return interaction.editReply({ embeds: [ok(`Template **${name}** deleted.`)] });
+        return interaction.editReply({ embeds: [ok(tr('Template **{0}** deleted.', name))] });
       }
     }
   },

@@ -1,9 +1,12 @@
 // src/events/guildMemberAdd.js
+import { logEventOn } from '../utils/logEvents.js';
+import { DEFAULTS_EN } from '../utils/defaults.js';
 import { EmbedBuilder } from 'discord.js';
-import { getGuild } from '../models/index.js';
+import { getGuild, getMember } from '../models/index.js';
 import { applyVars, makeEmbed, Colors } from '../utils/index.js';
-import { handleAntiRaid } from '../handlers/antiraid.js';
 import { t, getLang } from '../locales/index.js';
+import { handleAntiRaid } from '../handlers/antiraid.js';
+import { tr } from '../utils/lang.js';
 
 export default {
   name: 'guildMemberAdd',
@@ -15,6 +18,26 @@ export default {
     if (cfg.antiraid?.enabled) {
       const raided = await handleAntiRaid(member, cfg);
       if (raided) return;
+    }
+
+    // ── Anti-alt: reject brand-new accounts ───────────────────────────────────
+    if (cfg.antialt?.enabled && !member.user.bot) {
+      const ageDays = (Date.now() - member.user.createdTimestamp) / 86_400_000;
+      if (ageDays < (cfg.antialt.minDays ?? 7)) {
+        await member.send(tr('Your account is too new to join **{0}** (minimum {1} days). Come back later!', member.guild.name, cfg.antialt.minDays)).catch(() => {});
+        if (cfg.antialt.action === 'ban') await member.ban({ reason: tr('[Cheezivo] Anti-alt: account too new') }).catch(() => {});
+        else await member.kick(tr('[Cheezivo] Anti-alt: account too new')).catch(() => {});
+        return;
+      }
+    }
+
+    // ── Sticky Roles ──────────────────────────────────────────────────────────
+    const memberData = await getMember(member.id, member.guild.id);
+    if (memberData.stickyRoles?.length > 0) {
+      for (const roleId of memberData.stickyRoles) {
+        const role = member.guild.roles.cache.get(roleId);
+        if (role && member.manageable) await member.roles.add(role).catch(() => {});
+      }
     }
 
     // ── Auto-Roles ────────────────────────────────────────────────────────────
@@ -32,21 +55,17 @@ export default {
     }
 
     // ── Logs ──────────────────────────────────────────────────────────────────
-    if (cfg.logs?.enabled && cfg.logs.events?.memberJoin && cfg.logs.channelId) {
+    if (logEventOn(cfg, 'memberJoin')) {
       const ch = member.guild.channels.cache.get(cfg.logs.channelId);
-      if (ch) {
-        await ch.send({
-          embeds: [makeEmbed({
-            color: Colors.success,
-            author: { name: t('log_member_joined', lang, { tag: member.user.tag }), iconURL: member.user.displayAvatarURL() },
-            fields: [
-              { name: 'User',             value: `<@${member.id}>`, inline: true },
-              { name: 'Account created',  value: `<t:${Math.floor(member.user.createdTimestamp / 1000)}:R>`, inline: true },
-              { name: 'Member #',         value: String(member.guild.memberCount), inline: true },
-            ],
-          })],
-        }).catch(() => {});
-      }
+      if (ch) await ch.send({ embeds: [makeEmbed({
+        color: Colors.success,
+        author: { name: t('log_member_joined', lang, { tag: member.user.tag }), iconURL: member.user.displayAvatarURL() },
+        fields: [
+          { name: tr('User'),            value: `<@${member.id}>`, inline: true },
+          { name: tr('Account created'), value: `<t:${Math.floor(member.user.createdTimestamp / 1000)}:R>`, inline: true },
+          { name: tr('Member #'),        value: String(member.guild.memberCount), inline: true },
+        ],
+      })] }).catch(() => {});
     }
 
     // ── Welcome Message ───────────────────────────────────────────────────────
@@ -63,8 +82,7 @@ export default {
       memberCount: member.guild.memberCount,
     };
 
-    // If the admin set a custom message, use it; otherwise use the translated default
-    const rawMsg = w.message || t('welcome_default_message', lang, vars);
+    const rawMsg = (!w.message || w.message === DEFAULTS_EN.welcome) ? t('welcome_default_message', lang, vars) : w.message;
     const text   = applyVars(rawMsg, vars);
 
     if (w.embedEnabled ?? true) {
@@ -81,7 +99,6 @@ export default {
       await ch.send(text).catch(() => {});
     }
 
-    // DM
     if (w.dmMessage) await member.send(applyVars(w.dmMessage, vars)).catch(() => {});
   },
 };

@@ -1,0 +1,1 @@
+{ "name": "cheezivo-services", "private": true, "type": "module", "version": "1.0.0", "description": "Agent de stockage ASUS + suite d'outils web (aucune dépendance npm)", "engines": { "node": ">=18" } }
